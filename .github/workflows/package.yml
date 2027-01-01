@@ -73,6 +73,11 @@ jobs:
           path: device
           submodules: recursive
 
+      - name: Update ShengUfs for unixnu partition
+        run: |
+          git -C device/drivers/ShengUfs fetch --depth 1 origin cff9525cb7e81c43ba59a12f349d50685634f02f
+          git -C device/drivers/ShengUfs checkout FETCH_HEAD
+
       - name: resolve refs and build paths
         id: refs
         env:

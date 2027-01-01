@@ -79,6 +79,7 @@ jobs:
           git -C device/drivers/ShengUfs checkout FETCH_HEAD
 
       - name: resolve refs and build paths
+
         id: refs
         env:
           INPUT_UNIXNU_REF: ${{ inputs.unixnu_ref }}

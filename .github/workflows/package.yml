@@ -71,6 +71,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           path: device
+          fetch-depth: 0
           submodules: recursive
 
       - name: Restore v1.1.0 display path (revert #355/#370)

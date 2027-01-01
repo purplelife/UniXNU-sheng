@@ -73,6 +73,21 @@ jobs:
           path: device
           submodules: recursive
 
+      - name: Restore v1.1.0 display path (revert #355/#370)
+        run: |
+          git -C device checkout f9d82c2b3be6e389939aa3fb9094ac328827cbf7 -- \
+            package/BootDiagExport.c package/BootWatchdogPolicy.c package/ShengDpu9Backend.cpp \
+            package/ShengExternalDisplay.cpp package/tests/sheng_dpu9_backend_host.cpp \
+            package/tests/sheng_dpu9_video_host.cpp scripts/build-gop-legacy-display-27.py \
+            scripts/check-dpu9-backend-host.py scripts/check-dpu9-planar-host.py \
+            scripts/check-dpu9-video-diag-host.py scripts/check-sheng-dp-host.py \
+            scripts/check-vmm-hide-policy-host.py scripts/gen-board-abi.py \
+            scripts/legacy-display-26C5035r.json
+          git -C device rm -q -r -f -- package/display \
+            package/tests/sheng_dpu9_drag_host.cpp package/tests/sheng_dpu9_frontend_host.inc \
+            package/tests/sheng_dpu9_layers_host.cpp scripts/check-plane-diag-host.py \
+            scripts/check-sheng-dpu9-frontend-host.py scripts/read-dpu9-frames.py scripts/sheng_dpu9_frontend.py
+
       - name: Update ShengUfs for unixnu partition
         run: |
           git -C device/drivers/ShengUfs fetch --depth 1 origin cff9525cb7e81c43ba59a12f349d50685634f02f

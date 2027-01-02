@@ -128,9 +128,31 @@ jobs:
 
       - name: tools
         run: |
-          brew install dtc llvm lld cmake mtools ninja bison pkgconf rustup blacktop/tap/ipsw unifdef zstd openssl@3 glslang
-          LLVM_PREFIX=$(brew --prefix llvm)
-          LLD_PREFIX=$(brew --prefix lld)
+          if [ "$(uname -m)" = x86_64 ]; then
+            # The Intel image ships LLVM 20, Rust, CMake, Ninja and OpenSSL.
+            # Unversioned LLVM and Rust would build from source on this host.
+            export HOMEBREW_NO_INSTALL_UPGRADE=1 HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK=1 HOMEBREW_NO_INSTALL_CLEANUP=1
+            LLVM_PREFIX=$(brew --prefix llvm@20)
+            "$LLVM_PREFIX/bin/clang" --version
+            for t in rustup cmake ninja zstd; do command -v "$t"; done
+            command -v pkg-config || brew install pkgconf
+            test -d "$(brew --prefix openssl@3)/include/openssl"
+            brew install dtc bison unifdef mtools blacktop/tap/ipsw
+            # The matching LLD bottle links to the image's LLVM 20 and zstd.
+            brew install --force-bottle --ignore-dependencies lld@20
+            LLD_PREFIX=$(brew --prefix lld@20)
+            "$LLD_PREFIX/bin/lld-link" --version
+            # Board tools call brew --prefix llvm and expect the unversioned path.
+            for name in llvm lld; do
+              alias_dir=$(brew --prefix "$name")
+              if [ ! -e "$alias_dir" ]; then ln -s "$(brew --prefix "$name@20")" "$alias_dir"; fi
+              test "$alias_dir" -ef "$(brew --prefix "$name@20")"
+            done
+          else
+            brew install dtc llvm lld cmake mtools ninja bison pkgconf rustup blacktop/tap/ipsw unifdef zstd openssl@3 glslang
+            LLVM_PREFIX=$(brew --prefix llvm)
+            LLD_PREFIX=$(brew --prefix lld)
+          fi
           BISON_PREFIX=$(brew --prefix bison)
           # Keep Homebrew llvm OFF PATH so Xcode clang compiles XNU/macOS cleanly.
           {

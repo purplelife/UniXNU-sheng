@@ -1,6 +1,11 @@
 name: sheng 26C62 build rehearsal (no exported images)
 on:
   workflow_dispatch:
+    inputs:
+      intel_host:
+        description: Cross-compile for ARM64 on a macOS 26 Intel host
+        type: boolean
+        default: false
 permissions: {}
 concurrency:
   group: sheng-26c62-rehearsal
@@ -10,7 +15,7 @@ concurrency:
 # repo caches or owner keys. Never publish Boot, firmware or a flash command.
 jobs:
   lab:
-    runs-on: macos-26
+    runs-on: ${{ inputs.intel_host && 'macos-26-intel' || 'macos-26' }}
     timeout-minutes: 360
     env:
       PROFILE: macos-27.3-26C62
@@ -102,6 +107,7 @@ jobs:
 
       - name: select Xcode
         run: |
+          echo "Build host $(uname -m), target ARM64"
           XCODE_DEV=""
           if [ -d "/Applications/Xcode_26.6.app/Contents/Developer" ]; then
             XCODE_DEV="/Applications/Xcode_26.6.app/Contents/Developer"
@@ -117,6 +123,8 @@ jobs:
           echo "DEVELOPER_DIR=$XCODE_DEV" >> "$GITHUB_ENV"
           DEVELOPER_DIR="$XCODE_DEV" xcodebuild -version
           DEVELOPER_DIR="$XCODE_DEV" xcrun --sdk iphoneos --show-sdk-version
+          DEVELOPER_DIR="$XCODE_DEV" xcrun --sdk macosx clang -target arm64e-apple-macos27.0 -x c -c /dev/null -o "$RUNNER_TEMP/arm64e.o"
+          DEVELOPER_DIR="$XCODE_DEV" xcrun lipo "$RUNNER_TEMP/arm64e.o" -verify_arch arm64e
 
       - name: tools
         run: |
@@ -169,7 +177,7 @@ jobs:
         run: |
           set -euo pipefail
           test ! -e "$WORK/runtime/data.dbr"
-          test "$(uname -m)" = arm64
+          test "$(uname -m)" = "${{ inputs.intel_host && 'x86_64' || 'arm64' }}"
           df -h .
           export UNIXNU_ROOT="$PWD/UniXNU"
           cd UniXNU
@@ -218,6 +226,7 @@ jobs:
           test "$(git -C device/drivers/QcaBluetooth rev-parse HEAD)" = "$BT"
           grep -Fq 'dedicated unixnu partition required' device/drivers/ShengUfs/RootLayout.h
           MTOOLS_SKIP_CHECK=1 mcopy -i "$WORK/payload/payload.img" ::/EFI/UniXNU/unixnu.toml "$RUNNER_TEMP/sheng-menu.toml"
+          MTOOLS_SKIP_CHECK=1 mcopy -i "$WORK/payload/payload.img" ::/EFI/UniXNU/Payloads/kernel.macho "$RUNNER_TEMP/sheng-kernel.macho"
           python3 - <<'PY'
           import hashlib, json, os, struct, tomllib
           from pathlib import Path
@@ -240,6 +249,13 @@ jobs:
           check((magic,version,page,size)==(b'DBRDISK1',1,4096,493<<30) and count>0, 'test seed size')
           check(data['runtime']['inputs']['data_ramdisk']==digest(seed), 'seed changed')
           check(digest(out/'payload/payload.img')==data['outputs']['payload.img']['sha256'], 'payload digest')
+          packed = Path(os.environ['RUNNER_TEMP'])/'sheng-kernel.macho'
+          with packed.open('rb') as f:
+              check(struct.unpack('<II', f.read(8)) == (0xfeedfacf, 0x0100000c), 'expected ARM64 Mach-O')
+          payload = json.loads((out/'payload/payload.json').read_text())
+          check(digest(packed)==payload['payload_kernel_sha256'], 'packed kernel digest')
+          check(payload['kernel_sha256']==data['outputs']['kernel.macho']['sha256'], 'kernel input digest')
+          check(payload['data_ramdisk_sha256']==digest(seed), 'packed seed input')
           menu = (Path(os.environ['RUNNER_TEMP'])/'sheng-menu.toml').read_text()
           check('data-reset' not in menu and 'Initialize macOS Data' not in menu, 'install option')
           boot_menu = tomllib.loads(menu)
